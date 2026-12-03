@@ -12,8 +12,8 @@ Spring Boot backend for **AssessIQ: A Smart Assessment and Progress Analytics Pl
 ## Run
 
 ```bash
-mvn spring-boot:run                                   # in-memory H2, no setup
-mvn spring-boot:run -Dspring-boot.run.profiles=mysql  # MySQL (edit application-mysql.properties first)
+mvnd spring-boot:run                                   # in-memory H2, no setup
+mvnd spring-boot:run -Dspring-boot.run.profiles=mysql  # MySQL (edit application-mysql.properties first)
 ```
 
 API: `http://localhost:8080/api` - H2 console: `http://localhost:8080/h2-console` (JDBC URL `jdbc:h2:mem:assessiq`, user `sa`, empty password)
@@ -26,6 +26,18 @@ Demo data is created on first start:
 | Student | student@assessiq.com | student123 |
 
 Class join code: `IP-G2`. A published quiz ("Week 1 Quiz", 15 minutes, 3 questions) is already in that class.
+
+## User interface
+
+The UI is plain HTML/CSS/JavaScript in `src/main/resources/static/` (no Node or build step). Spring Boot serves it,
+so the same `mvn spring-boot:run` starts both the API and the screens. After the server starts, open **http://localhost:8080**.
+
+| Role | Screens |
+|---|---|
+| Teacher | Classes (create, roster, add/remove students by email) - Quizzes (create, edit, publish, close/reopen, delete) - Questions (multiple choice, true/false, short answer, topics) - Question bank (search, copy into a quiz) - Reports (class average, weak topics, question difficulty, CSV download) |
+| Student | My quizzes (join a class by code, start a timed quiz) - Take quiz (countdown, auto-submit at 0:00, instant score) - My results (score history, topic performance, topics to review, answer review after the quiz closes) |
+
+Use the "teacher" / "student" demo links on the login screen to try it quickly.
 
 ## Authentication and roles
 
@@ -109,10 +121,23 @@ POST /api/questions
 }
 ```
 
+## Should-have requirement endpoints
+
+| Requirement | How it works |
+|---|---|
+| Export results as CSV | `GET /api/export/quizzes/{quizId}/results.csv`, `GET /api/export/classes/{classId}/results.csv` (owner teacher only; spreadsheet formulas are neutralised) |
+| Randomize question and answer order | `randomizeOrder` on the quiz (default `true`). `start` shuffles the questions and multiple-choice options; true/false keeps its order |
+| Question bank | `GET /api/question-bank?topicId=&keyword=` lists the teacher's questions; `POST /api/question-bank/{questionId}/copy-to/{quizId}` copies a question with its choices |
+| Review answers after the quiz closes | `POST /api/quizzes/{id}/close` (or set `closeAt`), then the student calls `GET /api/student/attempts/{attemptId}/review`. Before closing it returns 403. Closed quizzes cannot be started |
+| Classes/sections | `GET/POST /api/classes/{classId}/students` (add by `{"email": "..."}`), `DELETE /api/classes/{classId}/students/{studentId}`; students can also join with the section code |
+
+Nice-to-have that needs no AI model: `GET /api/dashboard/student/recommendations` lists topics below 70%, weakest first.
+The AI features (feedback, AI-assisted grading, question generation) are planned only; the course makes their backend optional.
+
 ## Errors
 Errors return JSON `{timestamp, status, error, message}`: 400 validation/bad input, 401 not logged in, 403 wrong role or not owner, 404 not found, 409 duplicate value or record still referenced.
 
 ## Notes and assumptions
-- `attempts.total_points` is an extra column (not in the ERD) so percentages stay correct if questions are edited later.
+- `quizzes.randomize_order` and `quizzes.close_at`, and `attempts.total_points`, are extra columns (not in the ERD) so percentages stay correct if questions are edited later.
 - Registration is open to both roles for demo purposes; restrict TEACHER sign-up before real use.
 - The `Class` entity is named `SchoolClass` in code (`Class` clashes with `java.lang.Class`); its table is `classes`.

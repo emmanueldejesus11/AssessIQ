@@ -2,6 +2,7 @@ package com.csit321g2.ler.assessiq.service;
 
 import com.csit321g2.ler.assessiq.dto.Dtos.AttemptSummary;
 import com.csit321g2.ler.assessiq.dto.Dtos.QuestionDifficulty;
+import com.csit321g2.ler.assessiq.dto.Dtos.ReviewRecommendation;
 import com.csit321g2.ler.assessiq.dto.Dtos.StudentDashboard;
 import com.csit321g2.ler.assessiq.dto.Dtos.TeacherReport;
 import com.csit321g2.ler.assessiq.dto.Dtos.TopicPerformance;
@@ -29,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AnalyticsService {
 
     private static final String UNCATEGORIZED = "Uncategorized";
+    /** Topics scoring below this percentage are recommended for review. */
+    private static final double WEAK_TOPIC_THRESHOLD = 70.0;
 
     private final AttemptRepository attemptRepository;
     private final QuizRepository quizRepository;
@@ -69,6 +72,19 @@ public class AnalyticsService {
                 .orElseThrow(() -> new ResourceNotFoundException("Class not found: " + classId));
         assertOwner(teacher, schoolClass);
         return buildReport(attemptRepository.findByQuizSchoolClassIdAndSubmittedAtIsNotNull(classId));
+    }
+
+    /** Review topics for a student: every topic below the threshold, weakest first. */
+    @Transactional(readOnly = true)
+    public List<ReviewRecommendation> recommendations(User student) {
+        List<Attempt> attempts = attemptRepository
+                .findByStudentIdAndSubmittedAtIsNotNullOrderBySubmittedAtDesc(student.getId());
+        return topicPerformance(attempts).stream()
+                .filter(t -> t.percentage() < WEAK_TOPIC_THRESHOLD)
+                .map(t -> new ReviewRecommendation(t.topic(), t.percentage(),
+                        "Review " + t.topic() + ": you earned " + t.earnedPoints() + " of "
+                                + t.possiblePoints() + " points (" + t.percentage() + "%)."))
+                .toList();
     }
 
     // ---------- helpers ----------

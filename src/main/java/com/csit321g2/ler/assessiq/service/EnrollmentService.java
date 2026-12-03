@@ -1,6 +1,7 @@
 package com.csit321g2.ler.assessiq.service;
 
 import com.csit321g2.ler.assessiq.exception.BadRequestException;
+import com.csit321g2.ler.assessiq.exception.ForbiddenException;
 import com.csit321g2.ler.assessiq.exception.ResourceNotFoundException;
 import com.csit321g2.ler.assessiq.model.Enrollment;
 import com.csit321g2.ler.assessiq.model.Role;
@@ -76,6 +77,40 @@ public class EnrollmentService {
     private void ensureNotEnrolled(Long classId, Long studentId) {
         if (repository.existsBySchoolClassIdAndStudentId(classId, studentId)) {
             throw new BadRequestException("Student is already enrolled in this class");
+        }
+    }
+
+    /** Students enrolled in a class (teacher who owns the class only). */
+    public List<User> getStudents(User teacher, Long classId) {
+        assertOwner(teacher, classService.getById(classId));
+        return repository.findBySchoolClassId(classId).stream().map(Enrollment::getStudent).toList();
+    }
+
+    /** Adds a student to a class by email address. */
+    public Enrollment enrollByEmail(User teacher, Long classId, String email) {
+        SchoolClass schoolClass = classService.getById(classId);
+        assertOwner(teacher, schoolClass);
+        User student = userService.getByEmail(email);
+        if (student.getRole() != Role.STUDENT) {
+            throw new BadRequestException("Only users with the STUDENT role can be enrolled");
+        }
+        ensureNotEnrolled(classId, student.getId());
+        Enrollment enrollment = new Enrollment();
+        enrollment.setSchoolClass(schoolClass);
+        enrollment.setStudent(student);
+        return repository.save(enrollment);
+    }
+
+    public void removeStudent(User teacher, Long classId, Long studentId) {
+        assertOwner(teacher, classService.getById(classId));
+        Enrollment enrollment = repository.findBySchoolClassIdAndStudentId(classId, studentId)
+                .orElseThrow(() -> new ResourceNotFoundException("That student is not enrolled in this class"));
+        repository.delete(enrollment);
+    }
+
+    private void assertOwner(User teacher, SchoolClass schoolClass) {
+        if (!schoolClass.getTeacher().getId().equals(teacher.getId())) {
+            throw new ForbiddenException("You do not own this class");
         }
     }
 }

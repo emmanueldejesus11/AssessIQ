@@ -16,7 +16,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * - /api/auth/** is public (register, login, logout).
  * - Every other /api/** call needs "Authorization: Bearer <token>".
  * - TEACHER can call everything.
- * - STUDENT can only call /api/student/**, /api/dashboard/student and GET /api/topics.
+ * - STUDENT can only call /api/student/**, /api/dashboard/student/** and GET /api/topics.
  */
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
@@ -58,7 +58,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     }
 
     private boolean studentAllowed(String method, String path) {
-        if (path.startsWith("/api/student/") || path.equals("/api/dashboard/student")) {
+        if (path.startsWith("/api/student/") || path.startsWith("/api/dashboard/student")) {
             return true;
         }
         return "GET".equalsIgnoreCase(method) && path.startsWith("/api/topics");

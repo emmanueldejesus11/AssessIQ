@@ -30,6 +30,12 @@ public class Quiz implements HasId {
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "randomize_order", nullable = false)
+    private boolean randomizeOrder = true;
+
+    @Column(name = "close_at")
+    private LocalDateTime closeAt;
+
     @ManyToOne(optional = false)
     @JoinColumn(name = "class_id", nullable = false)
     private SchoolClass schoolClass;
@@ -85,5 +91,26 @@ public class Quiz implements HasId {
 
     public void setSchoolClass(SchoolClass schoolClass) {
         this.schoolClass = schoolClass;
+    }
+
+    public boolean isRandomizeOrder() {
+        return randomizeOrder;
+    }
+
+    public void setRandomizeOrder(boolean randomizeOrder) {
+        this.randomizeOrder = randomizeOrder;
+    }
+
+    public LocalDateTime getCloseAt() {
+        return closeAt;
+    }
+
+    public void setCloseAt(LocalDateTime closeAt) {
+        this.closeAt = closeAt;
+    }
+
+    /** True once closeAt has passed (the teacher can also close a quiz now). Computed, not stored. */
+    public boolean isClosed() {
+        return closeAt != null && !LocalDateTime.now().isBefore(closeAt);
     }
 }

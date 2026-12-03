@@ -85,4 +85,19 @@ public final class Dtos {
                                 double lowestPercentage, List<TopicPerformance> topicPerformance,
                                 List<QuestionDifficulty> questionDifficulty) {
     }
+
+    // ---------- answer review, recommendations, roster ----------
+    public record ReviewItem(Long questionId, String questionText, QuestionType questionType, int points,
+                             String yourAnswer, boolean correct, List<String> correctAnswers) {
+    }
+
+    public record AttemptReview(AttemptSummary summary, List<ReviewItem> items) {
+    }
+
+    public record ReviewRecommendation(String topic, double percentage, String suggestion) {
+    }
+
+    public record AddStudentRequest(
+            @NotBlank(message = "is required") @Email(message = "must be a valid email") String email) {
+    }
 }

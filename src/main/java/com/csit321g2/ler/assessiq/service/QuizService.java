@@ -1,6 +1,9 @@
 package com.csit321g2.ler.assessiq.service;
 
+import com.csit321g2.ler.assessiq.exception.ForbiddenException;
 import com.csit321g2.ler.assessiq.exception.ResourceNotFoundException;
+import com.csit321g2.ler.assessiq.model.User;
+import java.time.LocalDateTime;
 import com.csit321g2.ler.assessiq.model.Quiz;
 import com.csit321g2.ler.assessiq.repository.QuizRepository;
 import com.csit321g2.ler.assessiq.util.Refs;
@@ -42,6 +45,8 @@ public class QuizService {
         existing.setTitle(updated.getTitle());
         existing.setTimeLimitMinutes(updated.getTimeLimitMinutes());
         existing.setPublished(updated.isPublished());
+        existing.setRandomizeOrder(updated.isRandomizeOrder());
+        existing.setCloseAt(updated.getCloseAt());
         if (updated.getSchoolClass() != null) {
             existing.setSchoolClass(classService.getById(Refs.requireId(updated.getSchoolClass(), "schoolClass")));
         }
@@ -51,5 +56,26 @@ public class QuizService {
     public void delete(Long id) {
         getById(id);
         repository.deleteById(id);
+    }
+
+    /** Closes the quiz now: students can no longer start it and may review their answers. */
+    public Quiz close(User teacher, Long id) {
+        Quiz quiz = getById(id);
+        assertOwner(teacher, quiz);
+        quiz.setCloseAt(LocalDateTime.now());
+        return repository.save(quiz);
+    }
+
+    public Quiz reopen(User teacher, Long id) {
+        Quiz quiz = getById(id);
+        assertOwner(teacher, quiz);
+        quiz.setCloseAt(null);
+        return repository.save(quiz);
+    }
+
+    private void assertOwner(User teacher, Quiz quiz) {
+        if (!quiz.getSchoolClass().getTeacher().getId().equals(teacher.getId())) {
+            throw new ForbiddenException("You do not own this quiz");
+        }
     }
 }

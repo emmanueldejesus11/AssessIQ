@@ -1,6 +1,7 @@
 package com.csit321g2.ler.assessiq.controller;
 
 import com.csit321g2.ler.assessiq.dto.Dtos.AttemptResult;
+import com.csit321g2.ler.assessiq.dto.Dtos.AttemptReview;
 import com.csit321g2.ler.assessiq.dto.Dtos.AttemptSummary;
 import com.csit321g2.ler.assessiq.dto.Dtos.JoinClassRequest;
 import com.csit321g2.ler.assessiq.dto.Dtos.StartAttemptResponse;
@@ -68,5 +69,11 @@ public class StudentController {
     @GetMapping("/attempts/{attemptId}")
     public AttemptResult myAttempt(@PathVariable Long attemptId, @RequestAttribute("currentUser") User current) {
         return service.getMyAttempt(current, attemptId);
+    }
+
+    /** Correct answers next to the student's own; only after the teacher has closed the quiz. */
+    @GetMapping("/attempts/{attemptId}/review")
+    public AttemptReview review(@PathVariable Long attemptId, @RequestAttribute("currentUser") User current) {
+        return service.getReview(current, attemptId);
     }
 }

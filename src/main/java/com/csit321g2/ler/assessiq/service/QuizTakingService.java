@@ -2,6 +2,8 @@ package com.csit321g2.ler.assessiq.service;
 
 import com.csit321g2.ler.assessiq.dto.Dtos.AnswerResult;
 import com.csit321g2.ler.assessiq.dto.Dtos.AnswerSubmission;
+import com.csit321g2.ler.assessiq.dto.Dtos.AttemptReview;
+import com.csit321g2.ler.assessiq.dto.Dtos.ReviewItem;
 import com.csit321g2.ler.assessiq.dto.Dtos.AttemptResult;
 import com.csit321g2.ler.assessiq.dto.Dtos.AttemptSummary;
 import com.csit321g2.ler.assessiq.dto.Dtos.ChoiceView;
@@ -26,6 +28,8 @@ import com.csit321g2.ler.assessiq.repository.QuestionRepository;
 import com.csit321g2.ler.assessiq.repository.QuizRepository;
 import com.csit321g2.ler.assessiq.repository.SchoolClassRepository;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,7 +68,9 @@ public class QuizTakingService {
         if (classIds.isEmpty()) {
             return List.of();
         }
-        return quizRepository.findBySchoolClassIdInAndPublishedTrue(classIds);
+        return quizRepository.findBySchoolClassIdInAndPublishedTrue(classIds).stream()
+                .filter(q -> !q.isClosed())
+                .toList();
     }
 
     public Enrollment joinClass(User student, String sectionCode) {
@@ -87,10 +93,13 @@ public class QuizTakingService {
         if (!quiz.isPublished()) {
             throw new BadRequestException("This quiz is not published");
         }
+        if (quiz.isClosed()) {
+            throw new BadRequestException("This quiz is closed");
+        }
         if (!enrollmentRepository.existsBySchoolClassIdAndStudentId(quiz.getSchoolClass().getId(), student.getId())) {
             throw new ForbiddenException("You are not enrolled in the class of this quiz");
         }
-        List<Question> questions = questionRepository.findByQuizId(quizId);
+        List<Question> questions = new ArrayList<>(questionRepository.findByQuizId(quizId));
         if (questions.isEmpty()) {
             throw new BadRequestException("This quiz has no questions yet");
         }
@@ -101,7 +110,12 @@ public class QuizTakingService {
         attempt.setStartedAt(LocalDateTime.now());
         attempt = attemptRepository.save(attempt);
 
-        List<QuestionView> views = questions.stream().map(this::toQuestionView).toList();
+        if (quiz.isRandomizeOrder()) {
+            Collections.shuffle(questions);
+        }
+        List<QuestionView> views = questions.stream()
+                .map(q -> toQuestionView(q, quiz.isRandomizeOrder()))
+                .toList();
         return new StartAttemptResponse(attempt.getId(), quiz.getId(), quiz.getTitle(),
                 quiz.getTimeLimitMinutes(), attempt.getStartedAt(), views);
     }
@@ -201,13 +215,48 @@ public class QuizTakingService {
         return toResult(attempt);
     }
 
+    /** Shows the student's answers next to the correct ones. Only available once the quiz has closed. */
+    @Transactional(readOnly = true)
+    public AttemptReview getReview(User student, Long attemptId) {
+        Attempt attempt = attemptRepository.findById(attemptId)
+                .orElseThrow(() -> new ResourceNotFoundException("Attempt not found: " + attemptId));
+        if (!attempt.getStudent().getId().equals(student.getId())) {
+            throw new ForbiddenException("This attempt belongs to another student");
+        }
+        if (attempt.getSubmittedAt() == null) {
+            throw new BadRequestException("This attempt has not been submitted yet");
+        }
+        if (!attempt.getQuiz().isClosed()) {
+            throw new ForbiddenException("Correct answers are available after the quiz closes");
+        }
+        List<ReviewItem> items = attempt.getAnswers().stream().map(a -> {
+            Question q = a.getQuestion();
+            String yours = q.getQuestionType() == QuestionType.SHORT_ANSWER
+                    ? a.getAnswerText()
+                    : (a.getSelectedChoice() == null ? null : a.getSelectedChoice().getChoiceText());
+            if (yours == null || yours.isBlank()) {
+                yours = "(no answer)";
+            }
+            List<String> correctAnswers = q.getChoices().stream()
+                    .filter(Choice::isCorrect).map(Choice::getChoiceText).toList();
+            return new ReviewItem(q.getId(), q.getQuestionText(), q.getQuestionType(), q.getPoints(),
+                    yours, a.isCorrect(), correctAnswers);
+        }).toList();
+        return new AttemptReview(toSummary(attempt), items);
+    }
+
     // ---------- mapping helpers ----------
 
-    private QuestionView toQuestionView(Question q) {
+    private QuestionView toQuestionView(Question q, boolean shuffleChoices) {
         // Short-answer choices ARE the accepted answers, so they are never sent to the student.
-        List<ChoiceView> choices = q.getQuestionType() == QuestionType.SHORT_ANSWER
-                ? List.of()
-                : q.getChoices().stream().map(c -> new ChoiceView(c.getId(), c.getChoiceText())).toList();
+        List<ChoiceView> choices = new ArrayList<>();
+        if (q.getQuestionType() != QuestionType.SHORT_ANSWER) {
+            q.getChoices().forEach(c -> choices.add(new ChoiceView(c.getId(), c.getChoiceText())));
+            // True/false keeps its natural order; multiple-choice options are shuffled.
+            if (shuffleChoices && q.getQuestionType() == QuestionType.MULTIPLE_CHOICE) {
+                Collections.shuffle(choices);
+            }
+        }
         return new QuestionView(q.getId(), q.getQuestionText(), q.getQuestionType(), q.getPoints(), choices);
     }
 

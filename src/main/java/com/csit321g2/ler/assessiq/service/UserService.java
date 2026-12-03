@@ -58,4 +58,9 @@ public class UserService {
         getById(id);
         repository.deleteById(id);
     }
+
+    public User getByEmail(String email) {
+        return repository.findByEmailIgnoreCase(email.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("No user found with email: " + email));
+    }
 }
