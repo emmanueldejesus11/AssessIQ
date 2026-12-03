@@ -12,8 +12,8 @@ Spring Boot backend for **AssessIQ: A Smart Assessment and Progress Analytics Pl
 ## Run
 
 ```bash
-mvnd spring-boot:run                                   # in-memory H2, no setup
-mvnd spring-boot:run -Dspring-boot.run.profiles=mysql  # MySQL (edit application-mysql.properties first)
+mvn spring-boot:run                                   # in-memory H2, no setup
+mvn spring-boot:run -Dspring-boot.run.profiles=mysql  # MySQL (edit application-mysql.properties first)
 ```
 
 API: `http://localhost:8080/api` - H2 console: `http://localhost:8080/h2-console` (JDBC URL `jdbc:h2:mem:assessiq`, user `sa`, empty password)
@@ -38,6 +38,31 @@ so the same `mvn spring-boot:run` starts both the API and the screens. After the
 | Student | My quizzes (join a class by code, start a timed quiz) - Take quiz (countdown, auto-submit at 0:00, instant score) - My results (score history, topic performance, topics to review, answer review after the quiz closes) |
 
 Use the "teacher" / "student" demo links on the login screen to try it quickly.
+
+UI folder layout (`src/main/resources/static/`):
+
+```
+index.html            page shell; loads the scripts below in this order
+css/
+  styles.css          all styling
+js/
+  core.js             shared state, helpers, toast messages, API and CSV download
+  router.js           navigation and page switching, start-up (boot)
+  auth.js             login / register screens, session, logout
+  teacher/
+    classes.js        classes and student roster
+    quizzes.js        create, edit, publish, close, delete quizzes
+    questions.js      add / delete questions, topics
+    bank.js           question bank search and copy
+    reports.js        dashboards and CSV download
+  student/
+    quizzes.js        join a class, start a quiz
+    take.js           timed quiz, submit, instant score
+    results.js        score history, topics to review, answer review
+  main.js             click / submit / change handlers and application start
+```
+
+To add a screen: create a file in `js/teacher/` or `js/student/`, register it with `VIEWS['name'] = ...`, and add a `<script>` line in `index.html` before `main.js`.
 
 ## Authentication and roles
 
